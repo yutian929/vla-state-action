@@ -1,0 +1,15 @@
+benchmark = "robotwin"
+task = "blocks_ranking_rgb"
+seed = 20261202
+
+[eval]
+checkpoint = "checkpoints/lingbot_vla_v2_robotwin"
+episodes = 2
+port = 17449
+max_steps = 1200
+device = "cuda"
+
+[eval.rename_map]
+"observation.images.head_camera" = "observation.images.cam_high"
+"observation.images.left_camera" = "observation.images.cam_left_wrist"
+"observation.images.right_camera" = "observation.images.cam_right_wrist"

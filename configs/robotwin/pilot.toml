@@ -1,0 +1,32 @@
+benchmark = "robotwin"
+task = "blocks_ranking_rgb"
+seed = 20261202
+state = "q+g"
+action = "absolute_joint"
+
+[dataset]
+repo_id = "lerobot/robotwin_unified"
+revision = "1287871839fae2296bc27b88a5457c3e1eba8e1f"
+episodes = [1100]
+root = "datasets/robotwin-smoke"
+
+[train]
+checkpoint = "checkpoints/pi05_base"
+steps = 2
+normalization = "MEAN_STD"
+batch_size = 1
+chunk_size = 8
+execute_steps = 4
+workers = 0
+device = "cuda"
+
+[eval]
+episodes = 1
+port = 17449
+max_steps = 24
+device = "cuda"
+
+[eval.rename_map]
+"observation.images.head_camera" = "observation.images.cam_high"
+"observation.images.left_camera" = "observation.images.cam_left_wrist"
+"observation.images.right_camera" = "observation.images.cam_right_wrist"

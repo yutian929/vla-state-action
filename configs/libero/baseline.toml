@@ -1,0 +1,11 @@
+benchmark = "libero"
+task = "libero_spatial"
+task_ids = [0]
+seed = 0
+
+[eval]
+checkpoint = "checkpoints/pi05_libero"
+episodes = 2
+port = 17448
+max_steps = 280
+device = "cuda"
