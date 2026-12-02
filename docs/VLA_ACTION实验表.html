@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>VLA 动作实验表 · 固定基座桌面操作</title>
+<style>
+:root{--ink:#20231e;--muted:#545c51;--line:#cccec5;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1232px;margin:auto;padding:0 clamp(18px,5vw,70px) 60px}
+header{padding:clamp(35px,5vw,68px) 0 24px}
+h1{font-weight:560;margin:0 0 8px;font-size:clamp(36px,5vw,62px);line-height:1.1;letter-spacing:-.055em}
+header p{margin:0;color:var(--muted);font-size:16px}
+.table-wrap{overflow-x:auto;border-block:2px solid var(--ink)}
+.table-wrap + .table-wrap{margin-top:32px}
+table{width:100%;min-width:825px;border-collapse:collapse;table-layout:fixed;text-align:left}
+col.group{width:18%}col.desc{width:32%}col.shape{width:9%}
+th,td{padding:11px clamp(10px,1.2vw,18px);vertical-align:middle}
+thead th{font-weight:600}
+thead tr:first-child th{padding-top:15px;padding-bottom:8px}
+thead tr:last-child th{padding-top:0;padding-bottom:12px;font-size:12px;color:var(--muted);font-weight:500}
+thead{border-bottom:1px solid var(--ink)}
+.platform{font-size:18px;letter-spacing:-.02em}.platform small{display:block;font:12px/1.5 var(--mono);color:var(--muted);margin-top:2px}
+tbody th{font-size:14px;font-weight:550}
+tbody td,tbody th{border-top:1px solid var(--line)}
+.sep{border-left:1px solid var(--line)}
+code,.num{font-family:var(--mono);font-size:.92em;white-space:nowrap}
+.symbol{color:var(--muted);font:italic 15px Georgia,serif}
+footer dl{margin:12px 0 0;font-size:14px;line-height:1.7}
+footer dl>div{display:grid;grid-template-columns:18% 82%;padding-block:7px}
+footer dt,footer dd{margin:0;padding-inline:clamp(10px,1.2vw,18px)}
+footer dt{font-weight:550}
+footer dd{color:var(--muted)}
+@media(max-width:760px){footer dl>div{grid-template-columns:6em 1fr}footer dt,footer dd{padding-inline:9px}}
+@media(max-width:760px){main{padding-inline:14px}header{padding-top:30px}th,td{padding-inline:9px}}
+@media print{@page{size:A4 landscape;margin:12mm}body{background:white}main{max-width:none;padding:0}header{padding:0 0 12px}h1{font-size:30px}.table-wrap{overflow:visible}table{min-width:0}th,td{padding-block:6px}tr{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<header><h1>VLA 动作实验表</h1><p>固定基座桌面操作 · 候选策略输出 · H 为一次预测的未来动作步数</p></header>
+<div class="table-wrap" role="region" aria-label="原子动作分量" tabindex="0"><table aria-label="原子动作分量">
+<colgroup><col class="group"></colgroup><colgroup><col class="desc"><col class="shape"></colgroup><colgroup><col class="desc"><col class="shape"></colgroup>
+<thead>
+<tr><th rowspan="2" scope="col">原子动作分量</th><th colspan="2" scope="colgroup" class="sep platform">LIBERO 单臂<small>Franka Panda</small></th><th colspan="2" scope="colgroup" class="sep platform">RoboTwin 2.0 双臂<small>ALOHA-AgileX</small></th></tr>
+<tr><th scope="col" class="sep">预测目标</th><th scope="col">输出形状</th><th scope="col" class="sep">预测目标</th><th scope="col">输出形状</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">夹爪指令 <i class="symbol">g</i></th><td class="sep">一个夹爪指令标量</td><td class="num">(H, 1)</td><td class="sep">左右夹爪各一个指令标量</td><td class="num">(H, 2)</td></tr>
+<tr><th scope="row">关节位置 <i class="symbol">q</i></th><td class="sep">7 个臂关节的角度目标</td><td class="num">(H, 7)</td><td class="sep">左右臂各 6 个关节的角度目标</td><td class="num">(H, 12)</td></tr>
+</tbody>
+<tbody>
+<tr><th scope="rowgroup" rowspan="5">末端位置 <i class="symbol">p</i></th><td class="sep">末端在世界系中的位置目标</td><td class="num">(H, 3)</td><td class="sep">左右末端在共同世界系中的位置目标</td><td class="num">(H, 6)</td></tr>
+<tr><td class="sep">末端在基座系中的位置目标</td><td class="num">(H, 3)</td><td class="sep">左右末端在各自基座系中的位置目标</td><td class="num">(H, 6)</td></tr>
+<tr><td class="sep">末端在固定第三人称相机系中的位置目标</td><td class="num">(H, 3)</td><td class="sep">左右末端在同一固定相机系中的位置目标</td><td class="num">(H, 6)</td></tr>
+<tr><td class="sep">用锚点末端系表达的位置变化</td><td class="num">(H, 3)</td><td class="sep">左右臂分别用各自锚点末端系表达的位置变化</td><td class="num">(H, 6)</td></tr>
+<tr><td class="sep">—</td><td class="num">—</td><td class="sep">右末端在同一步左末端目标系中的位置</td><td class="num">(H, 3)</td></tr>
+</tbody>
+<tbody>
+<tr><th scope="rowgroup" rowspan="5">末端朝向 <i class="symbol">R</i></th><td class="sep">末端在世界系中的朝向目标</td><td class="num">(H, 3)</td><td class="sep">左右末端在共同世界系中的朝向目标</td><td class="num">(H, 6)</td></tr>
+<tr><td class="sep">末端在基座系中的朝向目标</td><td class="num">(H, 3)</td><td class="sep">左右末端在各自基座系中的朝向目标</td><td class="num">(H, 6)</td></tr>
+<tr><td class="sep">末端在固定第三人称相机系中的朝向目标</td><td class="num">(H, 3)</td><td class="sep">左右末端在同一固定相机系中的朝向目标</td><td class="num">(H, 6)</td></tr>
+<tr><td class="sep">用锚点末端系表达的朝向变化</td><td class="num">(H, 3)</td><td class="sep">左右臂分别用各自锚点末端系表达的朝向变化</td><td class="num">(H, 6)</td></tr>
+<tr><td class="sep">—</td><td class="num">—</td><td class="sep">右末端在同一步左末端目标系中的朝向</td><td class="num">(H, 3)</td></tr>
+</tbody></table></div>
+<div class="table-wrap" role="region" aria-label="完整动作候选" tabindex="0"><table aria-label="完整动作候选">
+<colgroup><col class="group"></colgroup><colgroup><col class="desc"><col class="shape"></colgroup><colgroup><col class="desc"><col class="shape"></colgroup>
+<thead>
+<tr><th rowspan="2" scope="col">完整动作候选</th><th colspan="2" scope="colgroup" class="sep platform">LIBERO 单臂<small>Franka Panda</small></th><th colspan="2" scope="colgroup" class="sep platform">RoboTwin 2.0 双臂<small>ALOHA-AgileX</small></th></tr>
+<tr><th scope="col" class="sep">预测目标</th><th scope="col">输出形状</th><th scope="col" class="sep">预测目标</th><th scope="col">输出形状</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">关节 · 绝对 <i class="symbol"></i></th><td class="sep">绝对目标＋夹爪指令</td><td class="num">(H, 8)</td><td class="sep">两臂分别预测绝对目标及夹爪指令</td><td class="num">(H, 14)</td></tr>
+<tr><th scope="row">关节 · 相对观测 <i class="symbol"></i></th><td class="sep">相对当前观测的目标变化＋夹爪指令</td><td class="num">(H, 8)</td><td class="sep">两臂分别预测相对当前观测的目标变化及夹爪指令</td><td class="num">(H, 14)</td></tr>
+<tr><th scope="row">关节 · 逐步增量 <i class="symbol"></i></th><td class="sep">相对上一步目标的变化＋夹爪指令</td><td class="num">(H, 8)</td><td class="sep">两臂分别预测相对上一步目标的变化及夹爪指令</td><td class="num">(H, 14)</td></tr>
+<tr><th scope="row">末端 · 绝对</th><td class="sep">固定系中的位姿目标</td><td class="num">(H, 7)</td><td class="sep">两臂在所选固定系中的位姿目标</td><td class="num">(H, 14)</td></tr>
+<tr><th scope="row">末端 · 相对观测</th><td class="sep">用固定轴或当前末端轴表达位姿变化</td><td class="num">(H, 7)</td><td class="sep">两臂分别用固定轴或各自当前末端轴表达位姿变化</td><td class="num">(H, 14)</td></tr>
+<tr><th scope="row">末端 · 逐步增量</th><td class="sep">用固定轴或前一步锚点末端轴表达位姿增量</td><td class="num">(H, 7)</td><td class="sep">两臂分别用固定轴或各自前一步锚点末端轴表达位姿增量</td><td class="num">(H, 14)</td></tr>
+<tr><th scope="row">末端 · 双臂相对</th><td class="sep">—</td><td class="num">—</td><td class="sep">左末端在世界系中的目标位姿＋右末端在同一步左末端目标系中的目标位姿</td><td class="num">(H, 14)</td></tr>
+</tbody></table></div>
+<footer aria-label="动作表注"><dl>
+<div><dt>预测窗口</dt><dd>在时刻 t 预测随后 H 步的目标，按时间顺序排列。H = 1 表示单步。STATE 表的 N 表示输入帧数，可与 H 独立设定。</dd></div>
+<div><dt>组合顺序</dt><dd>关节组每臂按 [q, g] 拼接，末端组按 [p, R, g] 拼接。双臂先左后右。所有组的 g 都是该步的夹爪指令，同一平台沿用同一编码。</dd></div>
+<div><dt>时间锚点</dt><dd>相对观测组的每一步都以 t 时刻的实测状态为锚点。逐步增量组的第一步也锚定该实测状态，后续步锚定前一步目标。H = 1 时两种相对编码重合。</dd></div>
+<div><dt>固定参考系</dt><dd>世界系、机器人基座系和固定第三人称相机系各为一个候选。单臂固定安装时，世界系与基座系相差固定变换；两系重合时可合并。相机系采用三维度量坐标。</dd></div>
+<div><dt>相对位姿</dt><dd>在所选固定系中记目标为 (p, R)，锚点为 (p₀, R₀)，R 将末端轴转到固定轴。固定轴表达为 p − p₀ 和 rotvec(R R₀ᵀ)，锚点末端轴表达为 R₀ᵀ(p − p₀) 和 rotvec(R₀ᵀ R)。绝对朝向也用三维旋转向量编码。</dd></div>
+<div><dt>双臂相对</dt><dd>在每个预测步同时给出左臂目标和右对左的相对目标。执行端将左臂目标位姿与相对位姿相乘，恢复右臂世界系目标。两臂各带一个夹爪指令。</dd></div>
+<div><dt>执行与标签</dt><dd>表中形状均指模型输出。相对目标的解码可由执行端读取锚点，包括策略未输入本体状态的实验。目标标签来源、转换误差及控制器差异仍需在接入数据和仿真时核验。</dd></div>
+<div><dt>平台接口</dt><dd>LIBERO 的 ControlEnv 默认选择 OSC_POSE。RoboTwin 的 take_action 为关节和末端目标分别设置执行分支。 <a href="https://github.com/Lifelong-Robot-Learning/LIBERO/blob/master/libero/libero/envs/env_wrapper.py">LIBERO 控制器默认值</a> · <a href="https://github.com/RoboTwin-Platform/RoboTwin/blob/main/envs/_base_task.py">RoboTwin 动作执行分支</a></dd></div>
+</dl></footer></main></body></html>
