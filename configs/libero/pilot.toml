@@ -1,3 +1,6 @@
+# Formal experiment filenames (see ../README.md):
+# <model>__<task-scope>__s-<state>__a-<action>__seed-<NNN>.toml
+
 benchmark = "libero"
 task = "libero_spatial"
 task_ids = [0]
