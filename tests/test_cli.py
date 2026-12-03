@@ -5,7 +5,10 @@ import pytest
 from vla_state_action import cli
 
 
-def test_config_run_uses_checkpoint_from_its_training_job(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    "weight_files", [("model.safetensors",), ("adapter_config.json", "adapter_model.safetensors")]
+)
+def test_config_run_uses_checkpoint_from_its_training_job(monkeypatch, tmp_path, weight_files):
     config = tmp_path / "pilot.toml"
     config.write_text('benchmark = "libero"\ntask = "libero_spatial"\nseed = 0\n')
     output = tmp_path / "result"
@@ -17,7 +20,8 @@ def test_config_run_uses_checkpoint_from_its_training_job(monkeypatch, tmp_path)
         if argv[4] == "train":
             checkpoint = output / "training/train/checkpoints/last/pretrained_model"
             checkpoint.mkdir(parents=True)
-            (checkpoint / "model.safetensors").touch()
+            for filename in weight_files:
+                (checkpoint / filename).touch()
 
     monkeypatch.setattr(cli.subprocess, "run", run)
     cli._run_pipeline(config, str(output))

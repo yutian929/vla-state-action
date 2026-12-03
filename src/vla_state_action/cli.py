@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
 from fractions import Fraction
 from importlib import import_module
@@ -30,6 +30,13 @@ def _arg(name: str, value) -> str:
 def _need(path: Path, file: str) -> Path:
     if not (path / file).is_file():
         raise FileNotFoundError(f"Required artifact missing: {path / file}")
+    return path
+
+
+def _need_policy_weights(path: Path) -> Path:
+    if not (path / "model.safetensors").is_file():
+        _need(path, "adapter_config.json")
+        _need(path, "adapter_model.safetensors")
     return path
 
 
@@ -70,9 +77,19 @@ def _save_args(directory: Path, entry: str, args: list[str]) -> None:
     (directory / f"{entry}.args.txt").write_text(command + "\n", encoding="utf-8")
 
 
-def _run_policy_module(entry: str, args: list[str], *, state_free: bool | None = None, pi05: bool = False) -> None:
+def _run_policy_module(
+    entry: str,
+    args: list[str],
+    *,
+    state_free: bool | None = None,
+    pi05: bool = False,
+    rebuild_processors: bool = False,
+    native_env_processors: bool = False,
+    action_only: bool = False,
+    bf16_autocast: bool = False,
+) -> None:
     module = import_module(f"lerobot.scripts.{entry.replace('-', '_')}")
-    integration_patch = nullcontext()
+    integration = ExitStack()
     if entry == "lerobot-train":
         factory = import_module("lerobot.policies.factory")
         dataset_to_policy_features = factory.dataset_to_policy_features
@@ -80,7 +97,7 @@ def _run_policy_module(entry: str, args: list[str], *, state_free: bool | None =
         def make_features(features):
             return dataset_to_policy_features(canonical_camera_axes(features))
 
-        integration_patch = patch.object(factory, "dataset_to_policy_features", make_features)
+        integration.enter_context(patch.object(factory, "dataset_to_policy_features", make_features))
     elif entry == "lerobot-eval":
         write_video = module.write_video
 
@@ -88,9 +105,36 @@ def _run_policy_module(entry: str, args: list[str], *, state_free: bool | None =
             # The served environment returns a float FPS. PyAV requires a rational.
             return write_video(video_path, frames, Fraction(str(fps)))
 
-        integration_patch = patch.object(module, "write_video", write_video_with_rational_fps)
+        integration.enter_context(patch.object(module, "write_video", write_video_with_rational_fps))
 
-    with integration_patch:
+    with integration:
+        if action_only:
+            from lerobot.policies.lingbot_vla_v2.modeling_lingbot_vla_v2 import LingbotVLAV2Policy
+
+            # Keep the checkpoint's learned query layers and skip external distillation teachers.
+            integration.enter_context(patch.object(LingbotVLAV2Policy, "_teacher_targets", return_value=None))
+        if bf16_autocast:
+            import torch
+
+            integration.enter_context(torch.autocast(device_type="cuda", dtype=torch.bfloat16))
+        if native_env_processors:
+            # XVLA's LIBERO adapter expects the upstream 20D absolute EEF output.
+            # An XVLA model trained with auto action mode uses the simulator's native output.
+            def native_processors(*, env_cfg, policy_cfg):
+                return env_cfg.get_env_processors()
+
+            integration.enter_context(patch.object(module, "make_env_pre_post_processors", native_processors))
+        if rebuild_processors:
+            make_processors = module.make_pre_post_processors
+
+            def build_fresh_processors(*, policy_cfg, **kwargs):
+                kwargs.pop("preprocessor_overrides", None)
+                kwargs.pop("postprocessor_overrides", None)
+                kwargs["pretrained_path"] = None
+                return make_processors(policy_cfg=policy_cfg, **kwargs)
+
+            integration.enter_context(patch.object(module, "make_pre_post_processors", build_fresh_processors))
+
         if pi05:
             from .pi05 import run_pi05_cli
 
@@ -122,7 +166,7 @@ def _train(config: dict, config_file: Path, run_dir: str | None) -> None:
     if steps < 1 or not 1 <= execute <= horizon:
         raise ValueError("Require positive steps and 1 <= execute_steps <= chunk_size")
     normalization = train.get("normalization", "QUANTILES").upper()
-    stats_keys = {"QUANTILES": {"q01", "q99"}, "MEAN_STD": {"mean", "std"}}
+    stats_keys = {"QUANTILES": {"q01", "q99"}, "MEAN_STD": {"mean", "std"}, "IDENTITY": set()}
     if normalization not in stats_keys:
         raise ValueError(f"Unknown train.normalization: {normalization}")
     stats_file = artifact_path(dataset["root"]) / "meta/stats.json"
@@ -131,25 +175,43 @@ def _train(config: dict, config_file: Path, run_dir: str | None) -> None:
         missing = stats_keys[normalization] - stats.get(feature, {}).keys()
         if missing:
             raise ValueError(f"{stats_file} lacks {sorted(missing)} for {feature}; choose matching train.normalization")
-    checkpoint = _need(artifact_path(train["checkpoint"]), "model.safetensors")
+    checkpoint = _need(artifact_path(train["checkpoint"]), "config.json")
+    checkpoint_config = json.loads((checkpoint / "config.json").read_text(encoding="utf-8"))
+    raw_groot = checkpoint_config.get("model_type") == "Gr00tN1d7" and "type" not in checkpoint_config
+    if raw_groot:
+        _need(checkpoint, "model.safetensors.index.json")
+        index = json.loads((checkpoint / "model.safetensors.index.json").read_text(encoding="utf-8"))
+        for shard in sorted(set(index["weight_map"].values())):
+            _need(checkpoint, shard)
+        policy_type = "groot"
+    else:
+        _need(checkpoint, "model.safetensors")
+        policy_type = checkpoint_config["type"]
+    pi05 = policy_type == "pi05"
+    if config["state"] == "none" and not pi05:
+        raise ValueError(f"State-free training has not been enabled for {policy_type}")
+    action_only = train.get("action_only", False)
+    if action_only and policy_type != "lingbot_vla_v2":
+        raise ValueError("train.action_only applies to LingBot-VLA 2.0")
+    policy_options = dict(train.get("policy", {}))
+    reserved = {
+        "type", "path", "pretrained_path", "push_to_hub", "device", "chunk_size", "n_action_steps",
+        "normalization_mapping", "use_relative_actions", "use_delta_joint_actions_aloha",
+    }
+    if raw_groot:
+        reserved.add("base_model_path")
+    if conflicts := reserved.intersection(policy_options):
+        raise ValueError(f"Use the train settings for policy arguments {sorted(conflicts)}")
     output = _new_run(config_file, run_dir, "train")
     options = {
         "dataset.repo_id": dataset["repo_id"],
         "dataset.root": str(artifact_path(dataset["root"])),
         "dataset.revision": dataset["revision"],
         "dataset.video_backend": dataset.get("video_backend", "pyav"),
-        "policy.type": "pi05",
-        "policy.pretrained_path": str(checkpoint),
         "policy.device": train.get("device", "cuda"),
-        "policy.dtype": train.get("dtype", "bfloat16"),
-        "policy.use_relative_actions": relative,
-        "policy.use_proprioceptive_memory": False,
         "policy.normalization_mapping": {"VISUAL": "IDENTITY", "STATE": normalization, "ACTION": normalization},
         "policy.chunk_size": horizon,
         "policy.n_action_steps": execute,
-        "policy.empty_cameras": train.get("empty_cameras", 1 if config["benchmark"] == "libero" else 0),
-        "policy.train_expert_only": train.get("train_expert_only", True),
-        "policy.gradient_checkpointing": train.get("gradient_checkpointing", True),
         "policy.push_to_hub": False,
         "seed": config["seed"],
         "output_dir": str(output / "train"),
@@ -160,12 +222,40 @@ def _train(config: dict, config_file: Path, run_dir: str | None) -> None:
         "log_freq": 1,
         "trackio.enable": False,
     }
+    if pi05:
+        options.update({
+            "policy.type": policy_type,
+            "policy.pretrained_path": str(checkpoint),
+            "policy.dtype": train.get("dtype", "bfloat16"),
+            "policy.use_relative_actions": False,
+            "policy.use_proprioceptive_memory": False,
+            "policy.empty_cameras": train.get("empty_cameras", 1 if config["benchmark"] == "libero" else 0),
+            "policy.train_expert_only": train.get("train_expert_only", True),
+            "policy.gradient_checkpointing": train.get("gradient_checkpointing", True),
+        })
+    elif raw_groot:
+        options["policy.type"] = policy_type
+        options["policy.base_model_path"] = str(checkpoint)
+    else:
+        options["policy.path"] = str(checkpoint)
+    options.update({f"policy.{key}": value for key, value in policy_options.items()})
+    for section in ("accelerator", "peft"):
+        options.update({f"{section}.{key}": value for key, value in train.get(section, {}).items()})
+    if train.get("use_dataset_features", False):
+        if "input_features" in policy_options:
+            raise ValueError("Use either train.use_dataset_features or train.policy.input_features")
+        options["policy.input_features"] = None
     if "episodes" in dataset:
         options["dataset.episodes"] = dataset["episodes"]
+    if "rename_map" in dataset:
+        options["rename_map"] = dataset["rename_map"]
     args = [_arg(key, value) for key, value in options.items()]
     _save_args(output, "lerobot-train", args)
     print(f"Training outputs: {output}", flush=True)
-    _run_policy_module("lerobot-train", args, pi05=True, state_free=config["state"] == "none")
+    _run_policy_module(
+        "lerobot-train", args, pi05=pi05, state_free=config["state"] == "none",
+        rebuild_processors=train.get("rebuild_processors", False), action_only=action_only,
+    )
 
 
 def _environment_options(config: dict) -> dict:
@@ -224,7 +314,7 @@ def _evaluate(config: dict, config_file: Path, run_dir: str | None, checkpoint_a
     checkpoint_value = checkpoint_arg or evaluation.get("checkpoint")
     if not checkpoint_value:
         raise ValueError("Pass --checkpoint or set eval.checkpoint")
-    checkpoint = _need(artifact_path(checkpoint_value), "model.safetensors")
+    checkpoint = _need_policy_weights(artifact_path(checkpoint_value))
     policy = json.loads((checkpoint / "config.json").read_text())
     if config.get("action") == "relative_joint" or policy.get("use_relative_actions"):
         raise ValueError("Relative Joint rollout requires the measured-anchor simulator adapter")
@@ -249,8 +339,16 @@ def _evaluate(config: dict, config_file: Path, run_dir: str | None, checkpoint_a
         options["env.server.endpoint"] = endpoint
         args = [_arg(key, value) for key, value in options.items()]
         _save_args(output, "lerobot-eval", args)
-        _run_policy_module("lerobot-eval", args, pi05=policy["type"] == "pi05",
-                           state_free=None if "state" not in config else config["state"] == "none")
+        _run_policy_module(
+            "lerobot-eval", args, pi05=policy["type"] == "pi05",
+            state_free=None if "state" not in config else config["state"] == "none",
+            bf16_autocast=evaluation.get("bf16_autocast", False),
+            native_env_processors=(
+                config["benchmark"] == "libero"
+                and policy["type"] == "xvla"
+                and policy.get("action_mode") == "auto"
+            ),
+        )
     result_file = output / "eval/eval_info.json"
     summary = json.loads(result_file.read_text(encoding="utf-8"))
     for video in summary["overall"].get("video_paths", []):
@@ -306,7 +404,7 @@ def _run_pipeline(config_file: Path, run_dir: str | None) -> None:
     common = ["--config", str(config_file.resolve())]
     subprocess.run([*entry, "train", *common, "--run-dir", str(train_folder)], check=True)
     checkpoint = train_folder / "train/checkpoints/last/pretrained_model"
-    _need(checkpoint, "model.safetensors")
+    _need_policy_weights(checkpoint)
     subprocess.run([
         *entry, "eval", *common,
         "--checkpoint", str(checkpoint),
