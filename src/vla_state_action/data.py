@@ -16,7 +16,7 @@ from .state import StateMode, select_state, validate_floating_array
 if TYPE_CHECKING:
     from torch import Tensor
 
-Benchmark = Literal["libero", "robotwin"]
+Benchmark = Literal["libero", "robotwin", "robodojo"]
 StateEncoding = Literal["native", "table"]
 
 _STATE_KEY = "observation.state"
@@ -26,16 +26,19 @@ _STATE_WIDTHS = {
     "native": {
         "libero": {"joint_state": 9, "eef_state": 8},
         "robotwin": {"joint_state": 14, "eef_state": 16},
+        "robodojo": {"joint_state": 14, "eef_state": 16},
     },
     "table": {
         "libero": {"joint_state": 8, "eef_state": 7},
         "robotwin": {"joint_state": 14, "eef_state": 14},
+        "robodojo": {"joint_state": 14, "eef_state": 14},
     },
 }
 _JOINT_ANCHOR_WIDTH = 14
 _ACTION_MODES = {
     "libero": ("native_eef",),
     "robotwin": ("absolute_joint", "relative_joint"),
+    "robodojo": ("absolute_joint",),
 }
 
 
@@ -77,7 +80,7 @@ def resolve_data_fields(
 
     joint_key, eef_key = joint_state_key, eef_state_key
     if state_encoding == "native":
-        if benchmark == "robotwin":
+        if benchmark in ("robotwin", "robodojo"):
             joint_key = joint_key or _STATE_KEY
         else:
             eef_key = eef_key or _STATE_KEY

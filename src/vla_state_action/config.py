@@ -15,7 +15,7 @@ ARTIFACT_ROOT = Path(
 def load_config(path: Path) -> dict:
     with path.open("rb") as stream:
         config = tomllib.load(stream)
-    if config.get("benchmark") not in ("libero", "robotwin"):
+    if config.get("benchmark") not in ("libero", "robotwin", "robodojo"):
         raise ValueError(f"Unsupported benchmark in {path}")
     if not config.get("task") or not isinstance(config.get("seed"), int):
         raise ValueError("task and an integer seed are required")

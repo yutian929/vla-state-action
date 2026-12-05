@@ -310,6 +310,8 @@ def _simulator(config: dict, output: Path):
 
 
 def _evaluate(config: dict, config_file: Path, run_dir: str | None, checkpoint_arg: str | None) -> None:
+    if config["benchmark"] == "robodojo":
+        raise ValueError("Use serve-robodojo with the official RoboDojo client on the simulator host")
     evaluation = config["eval"]
     checkpoint_value = checkpoint_arg or evaluation.get("checkpoint")
     if not checkpoint_value:
@@ -415,13 +417,13 @@ def _run_pipeline(config_file: Path, run_dir: str | None) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("prepare", "check", "train", "eval", "run"):
+    for name in ("prepare", "check", "train", "eval", "run", "serve-robodojo"):
         command = commands.add_parser(name)
         command.add_argument("--config", type=Path, required=True)
         if name != "prepare":
             command.add_argument("--run-dir")
-        if name == "eval":
-            command.add_argument("--checkpoint")
+        if name in ("eval", "serve-robodojo"):
+            command.add_argument("--checkpoint", required=name == "serve-robodojo")
     options = parser.parse_args()
     _offline_environment()
     config = load_config(options.config)
@@ -432,7 +434,18 @@ def main() -> None:
     elif options.command == "train":
         _train(config, options.config, options.run_dir)
     elif options.command == "run":
+        if config["benchmark"] == "robodojo":
+            raise ValueError("Use train and serve-robodojo with the external RoboDojo evaluator")
         _run_pipeline(options.config, options.run_dir)
+    elif options.command == "serve-robodojo":
+        import logging
+
+        from .robodojo import serve
+
+        logging.basicConfig(level=logging.INFO)
+        checkpoint = _need_policy_weights(artifact_path(options.checkpoint))
+        run_dir = _new_run(options.config, options.run_dir, "serve")
+        serve(config, checkpoint, run_dir)
     else:
         _evaluate(config, options.config, options.run_dir, options.checkpoint)
 

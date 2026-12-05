@@ -1,0 +1,28 @@
+# One official Stack Bowls demonstration converted to LeRobot v3.
+benchmark = "robodojo"
+task = "stack_bowls"
+seed = 0
+state = "q+g"
+action = "absolute_joint"
+
+[dataset]
+repo_id = "RoboDojo-Benchmark/stack-bowls-smoke"
+revision = "7289160159f99f9a65d3dc56921b053e14676326"
+root = "datasets/robodojo-stack-bowls-smoke"
+episodes = [0]
+
+[train]
+checkpoint = "checkpoints/pi05_base"
+steps = 2
+normalization = "MEAN_STD"
+batch_size = 1
+chunk_size = 8
+execute_steps = 4
+workers = 0
+device = "cuda"
+
+[eval]
+episodes = 1
+port = 24795
+max_steps = 24
+device = "cuda"
